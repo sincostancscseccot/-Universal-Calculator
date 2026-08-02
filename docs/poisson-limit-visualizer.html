@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b1220">
+<meta name="description" content="交互验证 e⁻ⁿ Σᵢ₌₀ⁿ⁻¹ nⁱ/i! 从下方趋近 1/2，并观察对应的泊松分布质量。">
+<title>e⁻ⁿ Σ nⁱ/i! → 1/2 验证台</title>
+<script src="./assets/vendor/decimal.js"></script>
+<style>
+  @font-face {
+    font-family: 'STIX';
+    src: local('STIX Two Text');
+  }
+  :root{
+    --bg: #0b1220;
+    --bg-panel: #111a2c;
+    --line: #24324a;
+    --ink: #e7ecf5;
+    --ink-dim: #8a99b3;
+    --accent: #f2b134;
+    --accent-dim: #8a642b;
+    --good: #5fd9a5;
+    --mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+    --serif: 'Source Serif 4', 'Georgia', serif;
+  }
+  * { box-sizing: border-box; }
+  html,body{
+    margin:0; padding:0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  body{
+    min-height:100vh;
+    display:flex; flex-direction:column; align-items:center;
+    padding: 48px 20px 80px;
+  }
+  .wrap{ width:100%; max-width: 880px; }
+
+  header{ margin-bottom: 40px; }
+  .eyebrow{
+    font-family: var(--mono);
+    font-size: 12px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 14px;
+  }
+  h1{
+    font-size: clamp(28px, 4vw, 40px);
+    line-height: 1.2; margin: 0 0 14px;
+    font-weight: 600;
+  }
+  h1 .frac{ color: var(--accent); }
+  p.lede{
+    color: var(--ink-dim); font-size: 16px; line-height: 1.65;
+    max-width: 640px; margin: 0;
+  }
+  .formula{
+    font-family: var(--mono); font-size: 15px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 14px 18px;
+    display: inline-block;
+    margin-top: 18px;
+    color: var(--ink);
+  }
+
+  .panel{
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 28px;
+    margin-top: 28px;
+  }
+  .panel h2{
+    font-size: 13px; font-family: var(--mono);
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--ink-dim); margin: 0 0 20px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .panel h2::after{ content:''; flex:1; height:1px; background: var(--line); }
+
+  .controls{
+    display:flex; gap: 14px; flex-wrap: wrap; align-items: flex-end;
+  }
+  .field{ display:flex; flex-direction:column; gap:6px; }
+  .field label{ font-family: var(--mono); font-size: 12px; color: var(--ink-dim); }
+  .field input, .field select{
+    background: #0d1626;
+    border: 1px solid var(--line);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 15px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    width: 200px;
+  }
+  .field input:focus, .field select:focus{
+    outline: none; border-color: var(--accent);
+  }
+  button{
+    background: var(--accent);
+    color: #1a1204;
+    border: none;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: .04em;
+    padding: 11px 22px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: transform .08s ease, background .15s ease;
+  }
+  button:hover{ background: #f7c257; }
+  button:active{ transform: scale(.97); }
+  button:disabled{ background: var(--accent-dim); cursor: not-allowed; }
+  button.ghost{
+    background: transparent; color: var(--ink-dim);
+    border: 1px solid var(--line);
+  }
+  button.ghost:hover{ color: var(--ink); border-color: var(--ink-dim); background:transparent; }
+
+  .hint{ font-size: 12px; color: var(--ink-dim); margin-top: 8px; font-family: var(--mono); }
+
+  .progress-wrap{ margin-top: 18px; display:none; }
+  .progress-wrap.active{ display:block; }
+  .progress-bar{
+    height: 4px; background: #0d1626; border-radius: 2px; overflow:hidden;
+    border: 1px solid var(--line);
+  }
+  .progress-fill{
+    height: 100%; width:0%; background: var(--accent);
+    transition: width .1s linear;
+  }
+  .progress-label{
+    font-family: var(--mono); font-size: 12px; color: var(--ink-dim);
+    margin-top: 8px;
+  }
+
+  .result{
+    margin-top: 26px;
+    display:grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+  }
+  .stat{
+    background: #0d1626;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 16px 18px;
+  }
+  .stat .k{ font-family: var(--mono); font-size: 11px; color: var(--ink-dim); text-transform:uppercase; letter-spacing:.1em; }
+  .stat .v{ font-family: var(--mono); font-size: 20px; margin-top: 6px; word-break: break-all; }
+  .stat .v.accent{ color: var(--accent); }
+  .stat .v.good{ color: var(--good); }
+
+  table{
+    width:100%; border-collapse: collapse; margin-top: 8px;
+    font-family: var(--mono); font-size: 14px;
+  }
+  th, td{ text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+  th{ color: var(--ink-dim); font-weight:500; font-size: 12px; text-transform:uppercase; letter-spacing:.06em; }
+  td.num{ text-align:right; }
+  tr:last-child td{ border-bottom:none; }
+  .diff-good{ color: var(--good); }
+
+  canvas{ width:100%; height: 220px; display:block; margin-top: 10px; }
+  .mass-note{
+    color: var(--ink-dim); font-size: 14px; line-height: 1.65;
+    margin: 4px 0 16px;
+  }
+  .legend{ display:flex; flex-wrap:wrap; gap:18px; margin-top:12px; }
+  .legend span{ font-family:var(--mono); font-size:12px; color:var(--ink-dim); }
+  .legend i{ display:inline-block; width:11px; height:11px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+
+  footer{
+    margin-top: 40px; color: var(--ink-dim); font-size: 13px; line-height: 1.6;
+    max-width: 640px;
+  }
+  footer code{ font-family: var(--mono); color: var(--ink); }
+
+  ::selection{ background: var(--accent); color:#1a1204; }
+</style>
+</head>
+<body>
+<noscript>这个交互演示需要启用 JavaScript。</noscript>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">数值验证台 · Poisson(n) 中位数</div>
+    <h1>这个和式收敛到 <span class="frac">1/2</span>，不是 1</h1>
+    <p class="lede">
+      用任意精度运算直接计算 e⁻ⁿ·Σ<sub>i=0</sub><sup>n-1</sup> nⁱ/i!，n 可以取到几十万甚至更大，
+      看它到底往哪个数靠近。
+    </p>
+    <div class="formula">e<sup>−n</sup> · Σ<sub>i=0</sub><sup>n−1</sup> n<sup>i</sup> / i!</div>
+  </header>
+
+  <section class="panel">
+    <h2>单点计算</h2>
+    <div class="controls">
+      <div class="field">
+        <label for="nInput">n</label>
+        <input id="nInput" type="text" value="1000" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label for="precInput">有效数字位数</label>
+        <select id="precInput">
+          <option value="20">20</option>
+          <option value="40" selected>40</option>
+          <option value="60">60</option>
+          <option value="100">100</option>
+        </select>
+      </div>
+      <button id="runBtn">计算</button>
+      <button id="cancelBtn" class="ghost" style="display:none;">取消</button>
+    </div>
+    <div class="hint">提示：n 越大越接近 0.5；建议先用几万量级感受收敛速度，再挑战更大的 n（百万级会明显变慢，因为要跑 n 步累加）。</div>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-label" id="progressLabel">计算中…</div>
+    </div>
+
+    <div class="result" id="resultBox" style="display:none;">
+      <div class="stat">
+        <div class="k">结果值</div>
+        <div class="v accent" id="valOut">—</div>
+      </div>
+      <div class="stat">
+        <div class="k">与 0.5 的差</div>
+        <div class="v good" id="diffOut">—</div>
+      </div>
+      <div class="stat">
+        <div class="k">用时</div>
+        <div class="v" id="timeOut">—</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>批量对照表</h2>
+    <table id="presetTable">
+      <thead>
+        <tr><th>n</th><th class="num">e⁻ⁿΣnⁱ/i!</th><th class="num">与 0.5 之差</th></tr>
+      </thead>
+      <tbody id="presetBody"></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>收敛趋势（横轴 log₁₀n）</h2>
+    <canvas id="chart" width="800" height="220"></canvas>
+  </section>
+
+  <section class="panel">
+    <h2>截断点究竟在哪里？</h2>
+    <p class="mass-note">
+      令 X ~ Poisson(n)，每根柱表示 P(X=i)。原和式正是 P(X≤n−1)：绿色部分被累加，蓝色部分被舍去。
+      截断线落在最高的两根柱之间，而不是落在一个可以忽略的尾部。
+    </p>
+    <div class="controls">
+      <div class="field">
+        <label for="massN">用于观察分布的 n（2–200）</label>
+        <input id="massN" type="number" min="2" max="200" value="25">
+      </div>
+      <button id="massBtn">重画分布</button>
+    </div>
+    <canvas id="massChart" width="800" height="280"></canvas>
+    <div class="legend">
+      <span><i style="background:#5fd9a5"></i>已求和：i≤n−1</span>
+      <span><i style="background:#4f83cc"></i>未求和：i≥n</span>
+      <span><i style="background:#f2b134"></i>截断线：i=n</span>
+    </div>
+    <div class="result" id="massResult">
+      <div class="stat">
+        <div class="k">左侧概率 P(X≤n−1)</div>
+        <div class="v good" id="massLeft">—</div>
+      </div>
+      <div class="stat">
+        <div class="k">右侧概率 P(X≥n)</div>
+        <div class="v" id="massRight">—</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    原理：令 b₀ = e⁻ⁿ，递推 b_i = b_{i−1} · n / i，逐项累加 Σb_i，全程数值都停留在
+    <code>Poisson(n)</code> 概率质量函数的量级（≤1），不会像先算 nⁱ/i! 再乘 e⁻ⁿ 那样中间爆炸到
+    <code>e^n</code> 量级。这样即便 n 取到百万级，运算依旧稳定、可行。
+  </footer>
+
+</div>
+
+<script>
+Decimal.set({ precision: 60, rounding: Decimal.ROUND_HALF_UP });
+
+// core: returns Decimal value of e^{-n} * sum_{i=0}^{n-1} n^i/i!
+// via stable recurrence b_i = b_{i-1} * n/i, b_0 = e^{-n}
+async function computeStable(n, precision, onProgress, shouldCancel) {
+  Decimal.set({ precision: precision + 10 });
+  const N = new Decimal(n);
+  let b = Decimal.exp(N.neg()); // e^{-n}
+  let sum = b;
+  const chunk = Math.max(1, Math.floor(n / 200)); // yield ~200 times
+  for (let i = 1; i <= n - 1; i++) {
+    b = b.mul(N).div(i);
+    sum = sum.add(b);
+    if (i % chunk === 0) {
+      if (shouldCancel && shouldCancel()) return null;
+      if (onProgress) onProgress(i / (n - 1));
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+  if (onProgress) onProgress(1);
+  return sum;
+}
+
+// --- single computation UI ---
+const nInput = document.getElementById('nInput');
+const precInput = document.getElementById('precInput');
+const runBtn = document.getElementById('runBtn');
+const cancelBtn = document.getElementById('cancelBtn');
+const progressWrap = document.getElementById('progressWrap');
+const progressFill = document.getElementById('progressFill');
+const progressLabel = document.getElementById('progressLabel');
+const resultBox = document.getElementById('resultBox');
+const valOut = document.getElementById('valOut');
+const diffOut = document.getElementById('diffOut');
+const timeOut = document.getElementById('timeOut');
+
+let cancelFlag = false;
+
+runBtn.addEventListener('click', async () => {
+  const n = parseInt(nInput.value.replace(/[,_\s]/g, ''), 10);
+  const precision = parseInt(precInput.value, 10);
+  if (!Number.isFinite(n) || n < 1) { alert('请输入一个正整数 n'); return; }
+  if (n > 5000000) { if (!confirm('n 超过 500 万，计算可能非常慢，确定继续吗？')) return; }
+
+  cancelFlag = false;
+  runBtn.disabled = true;
+  cancelBtn.style.display = 'inline-block';
+  progressWrap.classList.add('active');
+  resultBox.style.display = 'none';
+  progressFill.style.width = '0%';
+  progressLabel.textContent = `计算中… 0 / ${n - 1}`;
+
+  const t0 = performance.now();
+  const result = await computeStable(
+    n, precision,
+    (frac) => {
+      progressFill.style.width = (frac * 100).toFixed(1) + '%';
+      progressLabel.textContent = `计算中… ${(frac * 100).toFixed(1)}%`;
+    },
+    () => cancelFlag
+  );
+  const t1 = performance.now();
+
+  runBtn.disabled = false;
+  cancelBtn.style.display = 'none';
+  progressWrap.classList.remove('active');
+
+  if (result === null) return; // cancelled
+
+  const val = result;
+  const diff = val.minus(0.5).abs();
+  valOut.textContent = val.toPrecision(Math.min(precision, 30));
+  diffOut.textContent = diff.toExponential(4);
+  timeOut.textContent = ((t1 - t0) / 1000).toFixed(2) + ' s';
+  resultBox.style.display = 'grid';
+});
+
+cancelBtn.addEventListener('click', () => { cancelFlag = true; });
+
+// --- preset table + chart, runs on load with modest n values (fast) ---
+const presets = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000];
+const presetBody = document.getElementById('presetBody');
+
+async function runPresets() {
+  const points = [];
+  for (const n of presets) {
+    const val = await computeStable(n, 30, null, () => false);
+    const diff = val.minus(0.5);
+    const row = document.createElement('tr');
+    row.innerHTML = `<td>${n.toLocaleString()}</td>
+      <td class="num">${val.toPrecision(10)}</td>
+      <td class="num diff-good">${diff.toExponential(3)}</td>`;
+    presetBody.appendChild(row);
+    points.push({ n, val: parseFloat(val.toString()) });
+    drawChart(points);
+  }
+}
+
+// --- simple canvas chart ---
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+
+function drawChart(points) {
+  const W = canvas.width, H = canvas.height;
+  const padL = 50, padR = 20, padT = 20, padB = 30;
+  ctx.clearRect(0, 0, W, H);
+
+  // background grid
+  ctx.strokeStyle = '#24324a';
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#8a99b3';
+  ctx.font = '11px monospace';
+
+  const xMin = Math.log10(presets[0]);
+  const xMax = Math.log10(presets[presets.length - 1]);
+  const yMin = 0.40, yMax = 0.55;
+
+  function xPix(n) { return padL + (Math.log10(n) - xMin) / (xMax - xMin) * (W - padL - padR); }
+  function yPix(v) { return H - padB - (v - yMin) / (yMax - yMin) * (H - padT - padB); }
+
+  // y=0.5 reference line
+  ctx.strokeStyle = '#f2b134';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(padL, yPix(0.5));
+  ctx.lineTo(W - padR, yPix(0.5));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#f2b134';
+  ctx.fillText('0.5', W - padR - 24, yPix(0.5) - 6);
+
+  // axes
+  ctx.strokeStyle = '#24324a';
+  ctx.beginPath();
+  ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.lineTo(W - padR, H - padB);
+  ctx.stroke();
+
+  ctx.fillStyle = '#8a99b3';
+  [10, 100, 1000, 10000].forEach(n => {
+    if (n < presets[0] || n > presets[presets.length - 1]) return;
+    const x = xPix(n);
+    ctx.fillText('n=' + n, x - 14, H - 10);
+  });
+
+  // data line
+  if (points.length > 1) {
+    ctx.strokeStyle = '#5fd9a5';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    points.forEach((p, i) => {
+      const x = xPix(p.n), y = yPix(p.val);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+  points.forEach(p => {
+    ctx.fillStyle = '#5fd9a5';
+    ctx.beginPath();
+    ctx.arc(xPix(p.n), yPix(p.val), 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+runPresets();
+
+// --- Poisson mass around its center: makes the moving cutoff visible ---
+const massCanvas = document.getElementById('massChart');
+const massCtx = massCanvas.getContext('2d');
+const massN = document.getElementById('massN');
+const massBtn = document.getElementById('massBtn');
+const massLeft = document.getElementById('massLeft');
+const massRight = document.getElementById('massRight');
+
+function poissonMasses(n) {
+  const probs = [];
+  let p = Math.exp(-n);
+  probs.push(p);
+  const maxI = Math.ceil(n + 8 * Math.sqrt(n) + 20);
+  for (let i = 1; i <= maxI; i++) {
+    p *= n / i;
+    probs.push(p);
+  }
+  return probs;
+}
+
+function drawMassChart() {
+  let n = Number.parseInt(massN.value, 10);
+  if (!Number.isInteger(n)) n = 25;
+  n = Math.max(2, Math.min(200, n));
+  massN.value = n;
+
+  const probs = poissonMasses(n);
+  const left = probs.slice(0, n).reduce((a, b) => a + b, 0);
+  const right = 1 - left;
+  massLeft.textContent = left.toFixed(8);
+  massRight.textContent = right.toFixed(8);
+
+  const W = massCanvas.width, H = massCanvas.height;
+  const padL = 48, padR = 20, padT = 22, padB = 36;
+  const radius = Math.ceil(4 * Math.sqrt(n));
+  const lo = Math.max(0, n - radius);
+  const hi = Math.min(probs.length - 1, n + radius);
+  const shown = probs.slice(lo, hi + 1);
+  const maxP = Math.max(...shown);
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const slot = plotW / shown.length;
+
+  massCtx.clearRect(0, 0, W, H);
+  massCtx.strokeStyle = '#24324a';
+  massCtx.lineWidth = 1;
+  massCtx.beginPath();
+  massCtx.moveTo(padL, padT);
+  massCtx.lineTo(padL, H - padB);
+  massCtx.lineTo(W - padR, H - padB);
+  massCtx.stroke();
+
+  shown.forEach((prob, idx) => {
+    const i = lo + idx;
+    const h = prob / maxP * (plotH - 8);
+    massCtx.fillStyle = i < n ? '#5fd9a5' : '#4f83cc';
+    massCtx.fillRect(padL + idx * slot + 1, H - padB - h, Math.max(1, slot - 2), h);
+  });
+
+  // boundary between i=n-1 and i=n
+  const splitX = padL + (n - lo) * slot;
+  massCtx.strokeStyle = '#f2b134';
+  massCtx.lineWidth = 2;
+  massCtx.setLineDash([5, 4]);
+  massCtx.beginPath();
+  massCtx.moveTo(splitX, padT);
+  massCtx.lineTo(splitX, H - padB);
+  massCtx.stroke();
+  massCtx.setLineDash([]);
+
+  massCtx.fillStyle = '#f2b134';
+  massCtx.font = '12px monospace';
+  massCtx.fillText('截断于 i=n', Math.min(splitX + 7, W - 110), padT + 12);
+  massCtx.fillStyle = '#8a99b3';
+  massCtx.fillText(String(lo), padL - 4, H - 12);
+  massCtx.fillText(String(n), splitX - 4, H - 12);
+  massCtx.fillText(String(hi), W - padR - 20, H - 12);
+}
+
+massBtn.addEventListener('click', drawMassChart);
+massN.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') drawMassChart();
+});
+drawMassChart();
+</script>
+</body>
+</html>
